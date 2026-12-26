@@ -10,8 +10,10 @@ import { toRelativeTime } from 'pages/AlertList/NotificationChannels/utils/relat
 import styles from './PlannedDowntime.module.scss';
 import {
 	formatRepeats,
+	formatDateTime,
 	formatScheduleDuration,
 	formatWindow,
+	getNextWindowStart,
 } from './PlannedDowntimeutils';
 import { DowntimeSchedulesTableData } from './types';
 
@@ -113,6 +115,19 @@ export function getPlannedDowntimeColumns(
 			enableResize: true,
 			enableMove: false,
 			cell: ({ row }): JSX.Element => textCell(formatWindow(row.schedule)),
+		},
+		{
+			id: 'nextWindow',
+			header: 'Next Window',
+			accessorFn: (row) => getNextWindowStart(row.schedule)?.toISOString(),
+			width: COLUMN_WIDTH,
+			enableSort: true,
+			enableResize: true,
+			enableMove: false,
+			cell: ({ row }): JSX.Element => {
+				const start = getNextWindowStart(row.schedule);
+				return textCell(start && formatDateTime(start, row.schedule?.timezone));
+			},
 		},
 		{
 			id: 'timezone',

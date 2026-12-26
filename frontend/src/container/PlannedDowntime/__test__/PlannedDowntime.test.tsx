@@ -299,6 +299,7 @@ describe('PlannedDowntime Component', () => {
 			'name',
 			'status',
 			'window',
+			'nextWindow',
 			'timezone',
 			'repeats',
 			'duration',

@@ -5,6 +5,7 @@ import type { SortState } from 'components/TanStackTableView/types';
 import { useCalculatedPageSize } from 'components/TanStackTableView/useCalculatedPageSize';
 import { useTableParams } from 'components/TanStackTableView/useTableParams';
 
+import { getNextWindowStart } from './PlannedDowntimeutils';
 import { DowntimeAlertOption, DowntimeSchedulesTableData } from './types';
 
 export const PLANNED_DOWNTIME_QUERY_PARAMS = {
@@ -31,6 +32,9 @@ function getSortValue(
 			return downtime.status;
 		case 'window':
 			return toTime(downtime.schedule?.startTime);
+		case 'nextWindow':
+			// Downtimes without a next window come last in ascending order
+			return getNextWindowStart(downtime.schedule)?.valueOf() ?? Infinity;
 		case 'createdAt':
 			return toTime(downtime.createdAt);
 		case 'updatedAt':

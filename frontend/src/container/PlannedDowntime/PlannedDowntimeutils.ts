@@ -11,10 +11,15 @@ import type { ErrorType } from 'api/generatedAPIInstance';
 import { AxiosError } from 'axios';
 import { DATE_TIME_FORMATS } from 'constants/dateTimeFormats';
 import dayjs, { Dayjs } from 'dayjs';
+import timezonePlugin from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
 import { isEmpty } from 'lodash-es';
 
 import type { DowntimeAlertOption } from './types';
 import APIError from 'types/api/error';
+
+dayjs.extend(utc);
+dayjs.extend(timezonePlugin);
 
 type DateTimeString = string | null | undefined;
 
@@ -253,6 +258,75 @@ export const formatWindow = (
 		return `From ${start}${timezone}`;
 	}
 	return `${start} ⎯ ${formatDateTime(schedule.endTime, schedule.timezone)}${timezone}`;
+};
+
+const DATE_ONLY_FORMAT = 'YYYY-MM-DD';
+
+// A monthly window can be up to 31 days away, and a start date in the future comes on top.
+const DAYS_TO_SEARCH = 32;
+
+const isWindowDay = (
+	day: Dayjs,
+	start: Dayjs,
+	recurrence: NonNullable<AlertmanagertypesScheduleDTO['recurrence']>,
+): boolean => {
+	switch (recurrence.repeatType) {
+		case 'daily':
+			return true;
+		case 'weekly':
+			return (
+				!recurrence.repeatOn?.length ||
+				recurrence.repeatOn.some(
+					(name) => name === day.locale('en').format('dddd').toLowerCase(),
+				)
+			);
+		case 'monthly':
+			// In a month without that day, the server uses the last one
+			return day.date() === Math.min(start.date(), day.daysInMonth());
+		default:
+			return false;
+	}
+};
+
+/**
+ * Returns the start of the first window after `now`, following the same rules the
+ * server uses to decide whether a window is active. Undefined if there is none.
+ */
+export const getNextWindowStart = (
+	schedule: AlertmanagertypesScheduleDTO | undefined | null,
+	now: Dayjs = dayjs(),
+): Dayjs | undefined => {
+	if (!schedule?.startTime) {
+		return undefined;
+	}
+
+	const { recurrence } = schedule;
+	const timezone = schedule.timezone || 'UTC';
+	const start = dayjs(schedule.startTime).tz(timezone);
+	if (!recurrence) {
+		return start.isAfter(now) ? start : undefined;
+	}
+
+	const searchFrom = start.isAfter(now) ? start : now.tz(timezone);
+	const firstDay = searchFrom.format(DATE_ONLY_FORMAT);
+	for (let offset = 0; offset < DAYS_TO_SEARCH; offset += 1) {
+		// Count days in UTC, so that a change of daylight saving time doesn't move the time of day
+		const day = dayjs.utc(firstDay).add(offset, 'day');
+		const windowStart = dayjs.tz(
+			`${day.format(DATE_ONLY_FORMAT)} ${start.format('HH:mm')}`,
+			timezone,
+		);
+		if (
+			isWindowDay(day, start, recurrence) &&
+			windowStart.isAfter(now) &&
+			!windowStart.isBefore(start, 'minute')
+		) {
+			const isPastEnd =
+				schedule.endTime && windowStart.isAfter(dayjs(schedule.endTime));
+			return isPastEnd ? undefined : windowStart;
+		}
+	}
+	return undefined;
 };
 
 export const formatScheduleDuration = (
