@@ -126,6 +126,11 @@ export const getDefaultOption = (route: string): Time => {
 	if (route === ROUTES.METER) {
 		return Options[5].value;
 	}
+
+	if (route === ROUTES.ALERTS_NEW) {
+		// The query runs as soon as the page opens, so start with a small range
+		return Options[0].value;
+	}
 	return Options[2].value;
 };
 
